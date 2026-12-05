@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Glenz Vector</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 1, 100000);
+camera.position.set(0, 0, 26000);
+
+// Tetrakis hexahedron: cube with a pyramid on each face.
+// 8 cube corners at +/-100, 6 apexes at +/-170 (spiky ratio 1.7).
+const C = 100, A = 170;
+const VERTS = [
+  [-C, -C, -C], [ C, -C, -C], [ C,  C, -C], [-C,  C, -C],
+  [-C, -C,  C], [ C, -C,  C], [ C,  C,  C], [-C,  C,  C],
+  [  0,   0, -A], [  0,   0,  A],
+  [  A,   0,   0], [-A,   0,   0],
+  [  0,   A,   0], [  0,  -A,   0]
+];
+
+// Each cube face -> 4 triangles sharing its apex. Apex indices 8..13.
+const FACES = [
+  // -Z apex (8), +Z apex (9), +X apex (10), -X apex (11), +Y apex (12), -Y apex (13)
+  [0, 1, 8], [1, 2, 8], [2, 3, 8], [3, 0, 8],
+  [5, 4, 9], [6, 5, 9], [7, 6, 9], [4, 7, 9],
+  [1, 5, 10], [2, 6, 10], [6, 2, 10], [5, 1, 10],
+  [4, 0, 11], [7, 3, 11], [3, 7, 11], [0, 4, 11],
+  [3, 2, 12], [7, 6, 12], [6, 3, 12], [2, 7, 12],
+  [4, 5, 13], [0, 1, 13], [1, 4, 13], [5, 0, 13]
+];
+
+function buildTetrakis(scale, color) {
+  const positions = [], normals = [];
+  for (const [ai, bi, ci] of FACES) {
+    const a = VERTS[ai], b = VERTS[bi], c = VERTS[ci];
+    const u = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+    const v = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+    let n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+    const len = Math.hypot(...n);
+    n = n.map(x => x / len);
+    for (const p of [a, b, c]) {
+      positions.push(p[0]*scale, p[1]*scale, p[2]*scale);
+      normals.push(...n);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+
+  const mat = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.35,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
+const group = new THREE.Group();
+scene.add(group);
+
+const g1 = buildTetrakis(50, 0x3388ff);
+const g2 = buildTetrakis(45, 0xffffff);
+g2.scale.setScalar(0.9);
+group.add(g1, g2);
+
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+window.addEventListener('resize', onResize);
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime();
+
+  group.rotation.y = t * 0.6;
+  group.rotation.x = Math.sin(t * 0.35) * 0.4;
+  g1.rotation.y = t * 0.25;
+  g2.rotation.y = -t * 0.35;
+
+  // "jelly" breathing deformation
+  const s = 1 + Math.sin(t * 2.1) * 0.06;
+  g1.scale.set(s, 1 / Math.sqrt(s), s);
+  const s2 = 1 + Math.cos(t * 1.7) * 0.08;
+  g2.scale.set(0.9 * s2, 0.9 / Math.sqrt(s2), 0.9 * s2);
+
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
